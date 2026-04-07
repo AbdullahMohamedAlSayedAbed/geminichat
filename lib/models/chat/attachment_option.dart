@@ -1,0 +1,1 @@
+enum AttachmentOption { image, file }

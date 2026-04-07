@@ -12,6 +12,7 @@ void main() {
     expect(find.text('Gemini Chat'), findsNothing);
 
     await tester.enterText(find.byType(TextField), 'fake-api-key');
+    await tester.pump();
     await tester.tap(find.text('Start Chat'));
     await tester.pumpAndSettle();
 

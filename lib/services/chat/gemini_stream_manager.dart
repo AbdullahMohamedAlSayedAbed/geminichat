@@ -3,18 +3,18 @@ import 'package:flutter_chat_core/flutter_chat_core.dart';
 import 'package:flyer_chat_text_stream_message/flyer_chat_text_stream_message.dart';
 
 class GeminiStreamManager extends ChangeNotifier {
+  GeminiStreamManager({
+    required ChatController chatController,
+    required Duration chunkAnimationDuration,
+  }) : _chatController = chatController,
+       _chunkAnimationDuration = chunkAnimationDuration;
+
   final ChatController _chatController;
   final Duration _chunkAnimationDuration;
 
   final Map<String, StreamState> _streamStates = {};
   final Map<String, TextStreamMessage> _originalMessages = {};
   final Map<String, String> _accumulatedTexts = {};
-
-  GeminiStreamManager({
-    required ChatController chatController,
-    required Duration chunkAnimationDuration,
-  }) : _chatController = chatController,
-       _chunkAnimationDuration = chunkAnimationDuration;
 
   StreamState getState(String streamId) {
     return _streamStates[streamId] ?? const StreamStateLoading();
@@ -28,7 +28,9 @@ class GeminiStreamManager extends ChangeNotifier {
   }
 
   void addChunk(String streamId, String chunk) {
-    if (!_streamStates.containsKey(streamId)) return;
+    if (!_streamStates.containsKey(streamId)) {
+      return;
+    }
 
     var processedChunk = chunk;
     if (processedChunk.endsWith('\n') && !processedChunk.endsWith('\n\n')) {
@@ -46,16 +48,14 @@ class GeminiStreamManager extends ChangeNotifier {
 
   Future<void> completeStream(String streamId) async {
     final finalText = _accumulatedTexts[streamId];
+    final originalMessage = _originalMessages[streamId];
 
-    if (finalText == null) {
+    if (finalText == null || originalMessage == null) {
       _cleanupStream(streamId);
       return;
     }
 
     await Future.delayed(_chunkAnimationDuration);
-
-    final originalMessage = _originalMessages[streamId];
-    if (originalMessage == null) return;
 
     final finalTextMessage = TextMessage(
       id: originalMessage.id,
@@ -66,8 +66,10 @@ class GeminiStreamManager extends ChangeNotifier {
 
     try {
       await _chatController.updateMessage(originalMessage, finalTextMessage);
-    } catch (e) {
-      debugPrint('GeminiStreamManager: Failed to update message $streamId: $e');
+    } catch (error) {
+      debugPrint(
+        'GeminiStreamManager: Failed to update message $streamId: $error',
+      );
     } finally {
       _cleanupStream(streamId);
     }
@@ -93,11 +95,13 @@ class GeminiStreamManager extends ChangeNotifier {
 
     try {
       await _chatController.updateMessage(originalMessage, errorTextMessage);
-    } catch (e) {
-      debugPrint('GeminiStreamManager: Failed to error message $streamId: $e');
+    } catch (updateError) {
+      debugPrint(
+        'GeminiStreamManager: Failed to error message $streamId: $updateError',
+      );
+    } finally {
+      _cleanupStream(streamId);
     }
-
-    _cleanupStream(streamId);
   }
 
   void _cleanupStream(String streamId) {
